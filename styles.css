@@ -249,6 +249,11 @@ body {
         justify-self: center;
         max-width: 300px;
     }
+
+    .landing-card:only-child {
+        grid-column: 1 / -1;
+        justify-self: center;
+    }
 }
 
 .landing-card {
