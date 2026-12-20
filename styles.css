@@ -386,6 +386,14 @@ body {
         gap: 10px 3px;
         justify-items: center;
     }
+
+    .photographs-container {
+        max-width: 800px;
+    }
+
+    .photographs-grid {
+        grid-template-columns: repeat(4, 1fr);
+    }
 }
 
 .project-item-link {
