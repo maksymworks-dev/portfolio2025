@@ -92,6 +92,36 @@ body.open #det{pointer-events:auto}
 #close{position:absolute;right:46px;top:46px;opacity:0;transition:opacity .4s ease .25s}
 body.open #info,body.open .arr,body.open #close{opacity:1}
 body.open #info a,body.open .arr,body.open #close{pointer-events:auto}
+
+/* Mobile layout: full-width scrubbable rack + logo-only top bar */
+@media (max-width:768px){
+  #art{width:100%!important;height:100%!important;left:0!important;top:0!important;transform:none!important}
+  #about,#contact{display:none!important}
+  #logo{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 22px);transform:translateX(-50%);z-index:3}
+  #logo img{height:44px;width:auto}
+
+  #rail{left:16px;right:16px;top:calc(50% - 118px);height:8px;border-radius:4px;box-shadow:0 6px 12px rgba(0,0,0,.16)}
+  #rail::before,#rail::after{width:11px;height:20px;top:-6px;border-radius:4px}
+  #rail::before{left:-9px}
+  #rail::after{right:-9px}
+
+  #rack{left:0;right:0;top:calc(50% - 140px);width:100%;height:calc(var(--card-h,216px) + 76px);pointer-events:auto;touch-action:none}
+  .g{top:32px;width:var(--card-w,200px);height:var(--card-h,216px);margin-left:calc(var(--card-w,200px) / -2);
+    transition:left .28s cubic-bezier(.2,.8,.2,1)}
+  .g i{pointer-events:none;transition:transform .28s cubic-bezier(.2,.8,.2,1),filter .28s}
+
+  #cap{left:50%!important;top:calc(50% - 108px + var(--card-h,216px) + 22px);width:92vw;white-space:normal;transition:opacity .2s}
+  #capName{font-size:12px;line-height:1.3}
+
+  #big,#big2{left:50%;top:50%;width:min(84vw,350px);height:min(48vh,370px);margin:0;transform:translate(-50%,-58%)}
+  .arr{top:calc(50% - 28px);width:40px;height:40px}
+  #prev{left:10px}
+  #next{left:auto;right:10px}
+  #info{top:calc(50% + min(24vh,185px) - 8px);left:50%;width:92vw}
+  #name{font-size:14px;white-space:normal;padding:6px 10px;max-width:90vw}
+  #name::before{width:200px;height:84px;filter:blur(14px)}
+  #close{position:fixed;right:18px;top:calc(env(safe-area-inset-top,0px) + 34px);font-size:11px;z-index:6}
+}
 </style>
 </head>
 <body>
@@ -140,15 +170,27 @@ const SLOT = Math.min(140, 972 / (N - 1)), OPEN = 86, CX = 750;
 const $ = s => document.querySelector(s);
 const art = $('#art'), rack = $('#rack'), cap = $('#cap'), big = $('#big'), big2 = $('#big2');
 const EASE = 'cubic-bezier(.2,.8,.2,1)';
+const mqMobile = matchMedia('(max-width: 768px)');
+const isMobile = () => mqMobile.matches;
 
-/* fit 1500x1000 artboard */
+/* fit 1500x1000 artboard on desktop, native viewport on mobile */
 function fit(){
-  const k = Math.min(innerWidth / 1500, innerHeight / 1000);
-  art.style.transform = 'scale(' + k + ')';
-  art.style.left = (innerWidth - 1500 * k) / 2 + 'px';
-  art.style.top  = (innerHeight - 1000 * k) / 2 + 'px';
+  if (isMobile()){
+    const cw = Math.min(200, Math.round(innerWidth * 0.52));
+    const ch = Math.round(cw * 1.08);
+    art.style.transform = '';
+    art.style.left = '';
+    art.style.top = '';
+    document.documentElement.style.setProperty('--card-w', cw + 'px');
+    document.documentElement.style.setProperty('--card-h', ch + 'px');
+  } else {
+    const k = Math.min(innerWidth / 1500, innerHeight / 1000);
+    art.style.transform = 'scale(' + k + ')';
+    art.style.left = (innerWidth - 1500 * k) / 2 + 'px';
+    art.style.top  = (innerHeight - 1000 * k) / 2 + 'px';
+  }
 }
-addEventListener('resize', fit); fit();
+addEventListener('resize', () => { fit(); layout(); }); fit();
 
 /* marquee */
 (function(){
@@ -169,18 +211,84 @@ let hov = -1, open = -1, leaveTimer = null;
 const cancelLeave = () => { if (leaveTimer) { clearTimeout(leaveTimer); leaveTimer = null; } };
 const scheduleLeave = () => {
   cancelLeave();
-  leaveTimer = setTimeout(() => { if (open < 0) { hov = -1; layout(); } }, 80);
+  leaveTimer = setTimeout(() => { if (open < 0 && !isMobile()) { hov = -1; layout(); } }, 80);
 };
 const G = P.map((p, k) => {
   const g = document.createElement('div'); g.className = 'g';
   const i = document.createElement('i'); g.appendChild(i); rack.appendChild(g); paint(i, k);
-  i.addEventListener('pointerenter', () => { cancelLeave(); if (open < 0) { hov = k; layout(); } });
-  i.addEventListener('pointerleave', () => { if (open < 0) scheduleLeave(); });
-  i.addEventListener('click', () => openG(k));
+  i.addEventListener('pointerenter', () => { if (isMobile()) return; cancelLeave(); if (open < 0) { hov = k; layout(); } });
+  i.addEventListener('pointerleave', () => { if (isMobile()) return; if (open < 0) scheduleLeave(); });
+  i.addEventListener('click', () => { if (!isMobile()) openG(k); });
   return g;
 });
 
+/* mobile finger scrub across the full-width rack */
+let scrubbing = false, scrubMoved = false, scrubStartX = 0, scrubStartY = 0;
+function indexFromX(clientX){
+  const leftEdge = 32, rightEdge = innerWidth - 48;
+  const t = Math.max(0, Math.min(1, (clientX - leftEdge) / Math.max(1, rightEdge - leftEdge)));
+  return Math.round(t * (N - 1));
+}
+rack.addEventListener('pointerdown', e => {
+  if (!isMobile() || open >= 0) return;
+  scrubbing = true;
+  scrubMoved = false;
+  scrubStartX = e.clientX;
+  scrubStartY = e.clientY;
+  try { rack.setPointerCapture(e.pointerId); } catch (_) {}
+  const k = indexFromX(e.clientX);
+  if (k !== hov) { hov = k; layout(); }
+});
+rack.addEventListener('pointermove', e => {
+  if (!scrubbing || !isMobile() || open >= 0) return;
+  if (Math.hypot(e.clientX - scrubStartX, e.clientY - scrubStartY) > 8) scrubMoved = true;
+  const k = indexFromX(e.clientX);
+  if (k !== hov) { hov = k; layout(); }
+});
+function endScrub(e){
+  if (!scrubbing) return;
+  scrubbing = false;
+  try { rack.releasePointerCapture(e.pointerId); } catch (_) {}
+  if (!scrubMoved && open < 0 && hov >= 0 && e.type === 'pointerup') openG(hov);
+}
+rack.addEventListener('pointerup', endScrub);
+rack.addEventListener('pointercancel', endScrub);
+
 function layout(){
+  if (isMobile()){
+    const cw = Math.min(200, Math.round(innerWidth * 0.52));
+    const leftEdge = 32, rightEdge = innerWidth - 48;
+    const span = Math.max(1, rightEdge - leftEdge);
+    if (hov < 0){
+      G.forEach((g, k) => {
+        const x = leftEdge + (k / (N - 1)) * span;
+        g.style.left = x + 'px';
+        g.classList.remove('face');
+      });
+      cap.classList.remove('on');
+    } else {
+      const baseFaceX = leftEdge + (hov / (N - 1)) * span;
+      const faceX = Math.max(cw / 2 + 16, Math.min(innerWidth - cw / 2 - 16, baseFaceX));
+      const leftMax = faceX - cw / 2 - 12;
+      const rightMin = faceX + cw / 2 + 12;
+      G.forEach((g, k) => {
+        let x;
+        if (k === hov) x = faceX;
+        else if (k < hov){
+          x = hov === 1 ? leftEdge : leftEdge + (k / (hov - 1)) * Math.max(0, leftMax - leftEdge);
+        } else {
+          const rem = N - 1 - hov;
+          x = rem === 1 ? rightEdge : rightMin + ((k - hov - 1) / (rem - 1)) * Math.max(0, rightEdge - rightMin);
+        }
+        g.style.left = x + 'px';
+        g.classList.toggle('face', k === hov);
+      });
+      $('#capName').textContent = P[hov].name;
+      $('#capPrice').textContent = P[hov].price;
+      cap.classList.add('on');
+    }
+    return;
+  }
   G.forEach((g, k) => {
     let x = CX + (k - (N - 1) / 2) * SLOT;
     if (hov >= 0 && k !== hov) x += Math.sign(k - hov) * OPEN;
@@ -213,10 +321,17 @@ function openG(k){
   big.style.opacity = '';
   paint(big, k); fill(k);
   document.body.classList.add('open');
-  big.animate([
-    {transform: `translate(${gx - 750}px,24px) scale(.61)`, opacity: 1},
-    {transform: 'none', opacity: 1}
-  ], {duration: 750, easing: EASE, fill: 'forwards'});
+  if (isMobile()){
+    big.animate([
+      {transform: 'translate(-50%,-58%) scale(.75)', opacity: 0},
+      {transform: 'translate(-50%,-58%) scale(1)', opacity: 1}
+    ], {duration: 420, easing: EASE, fill: 'forwards'});
+  } else {
+    big.animate([
+      {transform: `translate(${gx - 750}px,24px) scale(.61)`, opacity: 1},
+      {transform: 'none', opacity: 1}
+    ], {duration: 750, easing: EASE, fill: 'forwards'});
+  }
   G[k].style.visibility = 'hidden';
 }
 
@@ -227,33 +342,43 @@ function step(d){
   fill(open);
   G[from].style.visibility = ''; G[open].style.visibility = 'hidden';
   hov = open; layout();
+  const rest = isMobile() ? 'translate(-50%,-58%) ' : '';
+  const shift = isMobile() ? 60 : 120;
   paint(big2, from);
   big2.animate([
-    {transform: 'none', opacity: 1, filter: 'blur(0)'},
-    {transform: `translateX(${-d * 120}px) scale(.94)`, opacity: 0, filter: 'blur(6px)'}
-  ], {duration: 600, easing: EASE});
+    {transform: rest + 'translateX(0)', opacity: 1, filter: 'blur(0)'},
+    {transform: rest + `translateX(${-d * shift}px) scale(.94)`, opacity: 0, filter: 'blur(6px)'}
+  ], {duration: 500, easing: EASE});
   big.getAnimations().forEach(a => a.cancel());
   paint(big, open);
   big.animate([
-    {transform: `translateX(${d * 120}px) scale(.94)`, opacity: 0, filter: 'blur(6px)'},
-    {transform: 'none', opacity: 1, filter: 'blur(0)'}
-  ], {duration: 600, easing: EASE, fill: 'forwards'});
+    {transform: rest + `translateX(${d * shift}px) scale(.94)`, opacity: 0, filter: 'blur(6px)'},
+    {transform: rest + 'translateX(0)', opacity: 1, filter: 'blur(0)'}
+  ], {duration: 500, easing: EASE, fill: 'forwards'});
 }
 
 function closeG(){
   if (open < 0) return;
   const k = open, gx = parseFloat(G[k].style.left);
-  big.animate([
-    {transform: 'none', opacity: 1},
-    {transform: `translate(${gx - 750}px,24px) scale(.61)`, opacity: 1}
-  ], {duration: 650, easing: EASE, fill: 'forwards'});
+  const dur = isMobile() ? 380 : 650;
+  if (isMobile()){
+    big.animate([
+      {transform: 'translate(-50%,-58%) scale(1)', opacity: 1},
+      {transform: 'translate(-50%,-58%) scale(.75)', opacity: 0}
+    ], {duration: dur, easing: EASE, fill: 'forwards'});
+  } else {
+    big.animate([
+      {transform: 'none', opacity: 1},
+      {transform: `translate(${gx - 750}px,24px) scale(.61)`, opacity: 1}
+    ], {duration: dur, easing: EASE, fill: 'forwards'});
+  }
   document.body.classList.remove('open');
   setTimeout(() => {
     G[k].style.visibility = '';
     big.getAnimations().forEach(a => a.cancel());
     big.style.opacity = '0';
     open = -1; hov = -1; layout();
-  }, 650);
+  }, dur);
 }
 
 $('#prev').addEventListener('click', () => step(-1));
