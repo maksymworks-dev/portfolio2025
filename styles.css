@@ -62,6 +62,24 @@ body {
     opacity: 0.6;
 }
 
+@media (max-width: 520px) {
+    .header {
+        padding: 28px 16px;
+    }
+
+    .name {
+        font-size: 15px;
+    }
+
+    .header-right {
+        gap: 14px;
+    }
+
+    .header-link {
+        font-size: 12px;
+    }
+}
+
 /* Main Content */
 .main {
     padding: 20px 24px;
